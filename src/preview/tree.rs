@@ -118,11 +118,11 @@ impl Tree {
     }
 
     #[inline(always)]
-    fn walk<'a>(
+    fn walk<'a, N: Into<[f64; 4]>>(
         &self,
         ray: &Ray<'a>,
         stack: &mut Stack,
-        entries: impl Fn(&Ray<'a>, &Node, f64) -> (u32, [f64; 4]),
+        entries: impl Fn(&Ray<'a>, &Node, f64) -> (u32, N),
     ) -> f64 {
         let mut best = f64::INFINITY;
         let mut child = self.root;
@@ -132,7 +132,11 @@ impl Tree {
                 let (mask, near) = entries(ray, node, best);
                 let hits = mask & node.mask;
                 if hits != 0 {
-                    child = stack.defer(node, hits, near);
+                    child = if hits.is_power_of_two() {
+                        node.children[hits.trailing_zeros() as usize]
+                    } else {
+                        stack.defer(node, hits, near.into())
+                    };
                     continue;
                 }
             } else {
