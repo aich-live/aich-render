@@ -66,7 +66,8 @@ fn flush() {
 }
 `
 
-function rasterHooks(edit, mark, roomDeferred) {
+function rasterHooks(edit, mark, raster) {
+  const roomDeferred = raster.includes('deferred::resolve_room(')
   edit('raster/schedule.rs', [
     ['if fast && !camera.room {', `if shadow { crate::preview::pass_done(); ${mark(6)} }`]
   ])
@@ -81,6 +82,18 @@ function rasterHooks(edit, mark, roomDeferred) {
       'unsafe { STATS[6] += 1; }'],
     ['self.store(part', 'unsafe { STATS[7] += 1; }']
   ])
+  if (raster.includes('projection::span(')) {
+    edit('raster.rs', [['for x in span {', `let skipped = (x1 - x0 - span.len()) as u64;
+      unsafe {
+          STATS[3] -= skipped;
+          if face.iter().any(|p| p[2] < c.near) && face.iter().any(|p| p[2] >= c.near) {
+              STATS[4] -= skipped;
+          }
+          if (x1 - x0) * (y1 - y0) >= c.w * c.h / 2 {
+              STATS[5] -= skipped;
+          }
+      }`]])
+  }
   edit('raster/deferred.rs', [
     ['if x0 >= x1', `let n = x1.saturating_sub(x0) * end.saturating_sub(start);
       record(face, c, if area == 0. { 0 } else { n });`],
@@ -112,7 +125,7 @@ function instrument(dir) {
     ['let pass = shade::Pass', 'flush();\n' + mark(5)]
   ])
   const raster = readFileSync(join(dir, 'src/preview/raster.rs'), 'utf8')
-  rasterHooks(edit, mark, raster.includes('deferred::resolve_room('))
+  rasterHooks(edit, mark, raster)
   edit('shade.rs', [['        out\n', mark(7)]])
   edit('sky.rs', [
     ['let mut samples = vec!', mark(3)],

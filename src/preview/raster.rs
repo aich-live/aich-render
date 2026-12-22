@@ -174,11 +174,16 @@ impl Pass<'_> {
             part.gradient(ids, face, c.step())
         };
         let focal = c.h as f64 / c.span;
+        let trim = c.room && projection::can_trim(&face, x1 - x0);
         for y in y0..y1 {
-            for x in x0..x1 {
+            let v = c.h as f64 / 2. - y as f64 - 0.5;
+            let mut span = x0..x1;
+            if trim {
+                span = projection::span(&face, span, c.w as f64 / 2., focal, v / focal);
+            }
+            for x in span {
                 let i = (y - self.rows.start) * c.w + x;
                 let u = x as f64 + 0.5 - c.w as f64 / 2.;
-                let v = c.h as f64 / 2. - y as f64 - 0.5;
                 let d = [u / focal, v / focal, 1.];
                 let hit = if c.room {
                     perspective(face, d, c.near, self.depth[i])
