@@ -3,7 +3,8 @@
 ## Against a TypeScript renderer
 
 The reference is a CPU renderer in TypeScript with the same rasterizer, lighting and
-filtering. Every pair of images is compared, and the run fails if one RGBA byte differs.
+filtering as aich-render 0.1.1. Every pair of images was compared, and one different RGBA byte
+failed the run. Version 0.2.0 filters finishes differently, so its textured images differ.
 
 | View | TypeScript median ms | aich-render median ms | Median speedup | Lowest speedup |
 | --- | ---: | ---: | ---: | ---: |
@@ -24,6 +25,7 @@ GPU renderers, headless browsers and path tracers were not measured.
 
 ## Textured scenes
 
+Measured with version 0.1.1.
 The same host and one thread. Eight residential scenes of 14,039 to 63,279 triangles with textured finishes and leaf cutouts.
 Each frame is 400 × 300 with four samples per pixel. The renderer uses the banded raster.
 

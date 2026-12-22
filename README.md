@@ -28,7 +28,7 @@ It is a preview renderer. Use a path tracer for photorealistic images, and a GPU
 
 <!-- #region performance -->
 Median time for one 400 × 300 image with four samples per pixel, on one thread of an
-Intel Core i3-8100B. Both renderers produce byte-identical RGBA.
+Intel Core i3-8100B, measured with version 0.1.1. Both renderers produced byte-identical RGBA.
 
 | View | TypeScript | aich-render | Speedup, median (lowest) |
 | --- | ---: | ---: | ---: |

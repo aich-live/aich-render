@@ -136,3 +136,19 @@ test('fixed digest for a sunlit box behind glass, with sky light', () => {
     { camera: eye, lightCamera, frame: { width: 400, height: 300 }, raster: 'banded' }),
   '81d99c8c4c578502d331f24bebf107b51b4d6013894a5897e1682e40a6d389f7')
 })
+
+test('fixed digest for a jointed floor seen at a grazing angle', () => {
+  const rgba = new Uint8Array(64 * 64 * 4).fill(255)
+  for (let i = 0; i < 64 * 64; i++) if (i % 64 < 2 || i < 128) rgba.fill(90, 4 * i, 4 * i + 3)
+  const floor = {
+    id: 5, positions: [-4, 0, 2, 4, 0, 2, 4, 0, -10, -4, 0, -10], indices: [0, 1, 2, 0, 2, 3],
+    normals: Array(4).fill([0, 1, 0]).flat(), factor: [0.7, 0.6, 0.5, 1],
+    texture: { uv: [-4, 2, 4, 2, 4, -10, -4, -10], width: 64, height: 64, rgba, filtered: true }
+  }
+  const eye = { position: [0.3, 1.5, 2], target: [0, 0.8, -4], up: [0, 1, 0], width: 200, height: 150,
+    nearM: 0.1, farM: 30, projection: 'perspective', verticalFovDeg: 60 }
+  const lightCamera = { ...eye, position: [-3, 9, 4], target: [0, 0, -4], projection: 'orthographic',
+    verticalSpanM: 20 }
+  assert.equal(digest(pack([floor]), { camera: eye, lightCamera, frame: { width: 200, height: 150 } }),
+    'PENDING')
+})

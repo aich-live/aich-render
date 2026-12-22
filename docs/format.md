@@ -65,6 +65,7 @@ W and H are 1 through 2048 for textures. X varies fastest, with UV (0,0) at the 
 Ordinary sampling floors the wrapped coordinate times the dimension, capped at the final texel.
 Use 10497 for repeat, 33071 for clamp to edge or 33648 for mirrored repeat on each axis.
 Filtered finishes require a square power of two. They use repeating linear-light mipmaps
+with up to eight samples along the longer axis of the pixel footprint. Values are taken
 from red, tinted by the factor. Use opaque greyscale texels without vertex colors for these
 finishes since color filtering ignores vertex colors and texture alpha while cutoff can sample them.
 
