@@ -55,3 +55,41 @@ fn nearest_matches_all_faces() {
         }
     }
 }
+
+#[test]
+fn random_float32_scenes_match_unpruned_distances() {
+    let mut seed = 0xb72c_415d_u32;
+    let mut point = || {
+        from_fn(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed as i32 as f32 / 268435456.) as f64
+        })
+    };
+    for count in [1, 4, 5, 17, 63, 256] {
+        let mut faces = Vec::new();
+        for i in 0..count {
+            let [a, b, c] = [point(), point(), point()];
+            faces.push(match i % 8 {
+                0 => [a; 3],
+                1 => [a, b, a],
+                2 => [a, [a[0], b[1], a[2]], [a[0], c[1], a[2]]],
+                _ => [a, b, c],
+            });
+        }
+        let tree = Tree::from_faces(faces);
+        let mut stack = Stack::default();
+        for i in 0..1024 {
+            let p = point();
+            let mut d = point();
+            if i % 4 == 0 {
+                d[i % 3] = -0.;
+            }
+            let d = unit(d);
+            let expected = brute(&tree.faces, p, d).to_bits();
+            let dir = Direction::new(d);
+            let actual = tree.trace(p, &dir, &mut stack);
+            assert_eq!(actual.to_bits(), expected, "{count} faces {p:?} {d:?}");
+            assert!(stack.0.is_empty());
+        }
+    }
+}
