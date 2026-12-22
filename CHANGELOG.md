@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Document use cases, limits and measured performance. The renderer is unchanged.
+
 ## 0.1.0
 
 - Render perspective and orthographic stills to RGBA8 with per-sample entity IDs.

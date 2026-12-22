@@ -1,7 +1,30 @@
-# Frame time
+# Benchmark
 
-Linux x86_64, Intel Core i3-8100B at 3.60 GHz, Node v22.23.4, one thread, version 0.1.0.
-Eight residential scenes of 14,039 to 63,279 triangles with textured finishes and leaf cutouts.
+## Against a TypeScript renderer
+
+The reference is a CPU renderer in TypeScript with the same rasterizer, lighting and
+filtering. Every pair of images is compared, and the run fails if one RGBA byte differs.
+
+| View | TypeScript median ms | aich-render median ms | Median speedup | Lowest speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Exterior | 4973 | 210 | 19.6× | 13.4× |
+| Isometric | 3725 | 193 | 19.3× | 14.0× |
+| Plan section | 4338 | 258 | 16.9× | 11.6× |
+| Interior | 11573 | 1597 | 7.4× | 5.3× |
+
+- Host: Linux x86_64, Intel Core i3-8100B at 3.60 GHz, Node v22.23.4. No other benchmark ran at the same time.
+- Both renderers run on one thread in one process, on eight residential scenes with one timed
+  sample per view. The order alternates between scenes. An untimed scene comes first.
+- Images are 400 × 300 with four samples per pixel, using untextured or stored materials.
+- The TypeScript time includes decoding a GLB file. The aich-render time includes decoding the
+  packed scene. It excludes packing, which runs once per scene.
+- The speedup columns take the ratio per scene first, so they differ from the ratio of the medians.
+
+GPU renderers, headless browsers and path tracers were not measured.
+
+## Textured scenes
+
+The same host and one thread. Eight residential scenes of 14,039 to 63,279 triangles with textured finishes and leaf cutouts.
 Each frame is 400 × 300 with four samples per pixel. The renderer uses the banded raster.
 
 | View | Median ms | Slowest scene ms | Median of first calls ms |
