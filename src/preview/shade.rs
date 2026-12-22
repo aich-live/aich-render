@@ -17,35 +17,43 @@ pub(super) fn contact(c: &Camera, pixels: &[Pixel], depth: &[f32], i: usize) -> 
     let radius = (0.18 / step).clamp(2., 28.);
     let (x, y) = c.xy(i);
     let mut occ = 0.;
-    let dirs = [
-        (1., 0.),
-        (-1., 0.),
-        (0., 1.),
-        (0., -1.),
-        (0.7, 0.7),
-        (-0.7, 0.7),
-        (0.7, -0.7),
-        (-0.7, -0.7),
-    ];
+    let normal = pixels[i].n();
+    let col = (i % c.w) as isize;
+    let row = (i / c.w) as isize;
+    // Round both signs independently because half ties go toward positive infinity.
+    let pos = math::round(radius) as isize;
+    let neg = math::round(-radius) as isize;
+    let a = math::round(0.7 * radius) as isize;
+    let b = math::round(-0.7 * radius) as isize;
+    let dirs = [(pos, 0), (neg, 0), (0, pos), (0, neg), (a, a), (b, a), (a, b), (b, b)];
     for (dx, dy) in dirs {
-        let u = (i % c.w) as isize + math::round(dx * radius) as isize;
-        let v = (i / c.w) as isize + math::round(dy * radius) as isize;
+        let u = col + dx;
+        let v = row + dy;
         let Some(j) = index(c, u, v) else { continue };
         if pixels[j].id == 0 {
             continue;
         }
         let projected = if c.room { depth[j] as f64 / z } else { 1. };
-        let (a, b) = c.xy(j);
+        // Camera coordinates are exact half-integers at every supported size.
+        let a = x + dx as f64;
+        let b = y - dy as f64;
         let delta = [
             (a * projected - x) * step,
             (b * projected - y) * step,
             z - depth[j] as f64,
         ];
+        let facing = dot(normal, delta);
+        // The largest component bounds length from below. Use half the angular
+        // cutoff so rounding near the threshold still takes the full calculation.
+        let largest = delta[0].abs().max(delta[1].abs()).max(delta[2].abs());
+        if facing <= 0.03 * largest {
+            continue;
+        }
         let length = hypot(delta);
         if !(0.001..=0.55).contains(&length) {
             continue;
         }
-        occ += (dot(pixels[i].n(), delta) / length - 0.06).max(0.) * (1. - length / 0.55);
+        occ += (facing / length - 0.06).max(0.) * (1. - length / 0.55);
     }
     (1. - (occ / 8. * 1.35).min(0.34)) as f32 as f64
 }
@@ -93,8 +101,11 @@ impl Pass<'_> {
         let gain = if self.view.room { 1.15 } else { 0.4 };
         let pixel = &self.pixels[i];
         let cosine = dot(light, pixel.n());
-        let incidence = cosine.max(0.);
-        diffuse * contact(self.view, self.pixels, depth, i) + gain * self.visibility(i) * incidence
+        let ambient = diffuse * contact(self.view, self.pixels, depth, i);
+        if cosine <= 0. {
+            return ambient;
+        }
+        ambient + gain * self.visibility(i) * cosine.max(0.)
     }
     pub fn resolve(&self, w: usize, h: usize, threads: usize) -> Vec<[u8; 4]> {
         let c = self.view;
