@@ -1,20 +1,17 @@
-// Native oracle for the Node fixture and serial timing runs.
-// Exclude file I/O and output serialization from the render interval.
-use aich_render::{input, preview, Result};
-use std::{env, io::Write, time::Instant};
+// Read a little-endian scene length, scene bytes and JSON from stdin.
+// Write dimensions, scale, RGBA and little-endian IDs for frame comparisons.
+use aich_render::{preview, Result};
+use std::io::{Read, Write};
 
 fn main() -> Result<()> {
-    let args: Vec<_> = env::args().collect();
-    let parts = input(&args[1])?;
-    let view = input(&args[2])?;
-    let threads = args[3].parse()?;
-    let start = Instant::now();
-    let frame = preview::render(&parts, &view, threads)?;
-    let elapsed = start.elapsed().as_secs_f64() * 1000.;
-    if args.len() == 4 {
-        println!("{elapsed}");
-        return Ok(());
-    }
+    let mut input = std::io::stdin().lock();
+    let mut length = [0; 4];
+    input.read_exact(&mut length)?;
+    let size = u32::from_le_bytes(length) as usize;
+    let mut bytes = Vec::new();
+    input.take(512 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+    let (parts, view) = bytes.split_at_checked(size).ok_or("short scene")?;
+    let frame = preview::render(parts, view, 3)?;
     let mut out = std::io::stdout().lock();
     for field in [frame.width, frame.height, frame.scale] {
         out.write_all(&(field as u32).to_le_bytes())?;

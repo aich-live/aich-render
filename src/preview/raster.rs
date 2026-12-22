@@ -12,7 +12,6 @@ pub struct Pixel {
     pub front: u32,
     pub code: u32,
     pub planting: bool,
-    pub cutout: bool,
     pub rgb: [u8; 3],
     pub normal: [u8; 3],
     pub glass: [f32; 4],
@@ -254,7 +253,6 @@ impl Pass<'_> {
         p.id = part.id;
         p.front = part.id;
         p.planting = part.planting();
-        p.cutout = part.cutoff >= 0.;
         p.code = math::round(16777215. * (z - c.near) / (c.far - c.near)) as u32;
         if !self.shadow {
             p.rgb = from_fn(|k| rgba[k] as u8);

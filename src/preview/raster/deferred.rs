@@ -1,4 +1,4 @@
-// Orthographic P2b passes. Test coverage and alpha in primitive order, then
+// Orthographic banded passes. Test coverage and alpha in primitive order, then
 // sample finishes, vertex colours and normals only at the final visible hits.
 use super::*;
 
@@ -87,7 +87,6 @@ fn surface(c: &Camera, part: &Part, hit: Hit, pixel: &mut Pixel) {
     pixel.rgb = from_fn(|k| rgba[k] as u8);
     pixel.normal = part.normal(ids, hit.weights, c.basis);
     pixel.planting = part.planting();
-    pixel.cutout = part.cutoff >= 0.;
 }
 
 impl Band<'_> {

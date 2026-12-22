@@ -1,7 +1,6 @@
-// Template preview entry point. Camera, mesh and identity come from the pinned exporter.
+// Render packed triangle records with a JSON view.
 // Keep all scene arithmetic in doubles until an explicit raster storage boundary.
 mod finish;
-mod image;
 mod math;
 mod mesh;
 mod raster;
@@ -9,14 +8,13 @@ mod shade;
 mod sky;
 mod tree;
 use crate::{
-    input,
     vector::{cross, dot, sub, V},
     Result,
 };
 use mesh::Part;
 use raster::Pixel;
 use serde_json::Value;
-use std::{array::from_fn, path::Path};
+use std::array::from_fn;
 
 fn add(a: V, b: V) -> V {
     from_fn(|i| a[i] + b[i])
@@ -144,23 +142,6 @@ fn parallel<T: Send>(output: &mut [T], threads: usize, work: impl Fn(usize) -> T
         }
     });
 }
-#[cfg(target_arch = "wasm32")]
-fn stage<T>(_: &str, work: impl FnOnce() -> T) -> T {
-    work()
-}
-#[cfg(not(target_arch = "wasm32"))]
-fn stage<T>(name: &str, work: impl FnOnce() -> T) -> T {
-    let start = std::time::Instant::now();
-    let result = work();
-    if std::env::var_os("AICH_PREVIEW_TIMINGS").is_some() {
-        eprintln!(
-            "preview {name} {:.3}",
-            start.elapsed().as_secs_f64() * 1000.
-        );
-    }
-    result
-}
-
 fn geometry(
     parts: &[Part],
     view: &Camera,
@@ -168,12 +149,8 @@ fn geometry(
     threads: usize,
     fast: bool,
 ) -> (Vec<Pixel>, Vec<Pixel>, Option<tree::Tree>) {
-    let build = || stage("tree", || tree::Tree::new(parts));
-    let draw = || {
-        stage("raster", || {
-            raster::passes(parts, view, light, threads, fast)
-        })
-    };
+    let build = || tree::Tree::new(parts);
+    let draw = || raster::passes(parts, view, light, threads, fast);
     if view.room && threads >= 3 {
         return std::thread::scope(|scope| {
             let tree = scope.spawn(build);
@@ -207,7 +184,7 @@ pub struct Frame {
     pub front: Vec<u32>,
 }
 
-/// Render packed parts without file I/O. The view selects P2 with `"packing":"p2"`.
+/// Render packed parts without file I/O. Use `"raster":"banded"` for banded passes.
 pub fn render(parts: &[u8], view: &[u8], threads: usize) -> Result<Frame> {
     if parts.len() > 256 << 20 || view.len() > 256 << 20 {
         return Err("input exceeds 256 MiB".into());
@@ -228,7 +205,7 @@ fn draw(bytes: &[u8], data: &Value, threads: usize) -> Result<Frame> {
         }
         view.cut = Some(y.as_f64().ok_or("invalid cutY")?);
     }
-    let mut parts = stage("load", || mesh::read(bytes))?;
+    let mut parts = mesh::read(bytes)?;
     if let Some(y) = view.cut {
         for part in &mut parts {
             let points = &part.points;
@@ -236,11 +213,9 @@ fn draw(bytes: &[u8], data: &Value, threads: usize) -> Result<Frame> {
                 .retain(|ids| ids.iter().any(|&i| points[i][1] < y));
         }
     }
-    let fast = data["packing"] == "p2";
-    let (pixels, shadow, tree) = stage("geometry", || {
-        geometry(&parts, &view, &light, threads, fast)
-    });
-    let sky = tree.map(|tree| stage("sky", || sky::sample(&tree, &view, &pixels, threads)));
+    let fast = data["raster"] == "banded";
+    let (pixels, shadow, tree) = geometry(&parts, &view, &light, threads, fast);
+    let sky = tree.map(|tree| sky::sample(&tree, &view, &pixels, threads));
     let pass = shade::Pass {
         view: &view,
         light: &light,
@@ -248,45 +223,12 @@ fn draw(bytes: &[u8], data: &Value, threads: usize) -> Result<Frame> {
         shadow: &shadow,
         sky: sky.as_deref(),
     };
-    #[cfg(not(target_arch = "wasm32"))]
-    if std::env::var_os("AICH_PREVIEW_FOLIAGE").is_some() {
-        pass.report(true);
-        pass.report(false);
-    }
     Ok(Frame {
         width: w,
         height: h,
-        rgba: stage("resolve", || pass.resolve(w, h, threads)),
+        rgba: pass.resolve(w, h, threads),
         scale: view.w / w,
         front: pixels.iter().map(|p| p.front).collect(),
-    })
-}
-
-pub fn run(args: &[String]) -> Result<()> {
-    if args.len() != 5 || args[3] != "--threads" {
-        return Err("usage: aich-render preview VIEW.json --threads N".into());
-    }
-    let threads = args[4].parse::<usize>()?;
-    let file = Path::new(&args[2]);
-    let mut data: Value = serde_json::from_slice(&input(&args[2])?)?;
-    let identity = data["identity"]
-        .as_str()
-        .ok_or("missing identity")?
-        .to_owned();
-    if data.get("packing").is_none() {
-        let phase = serde_json::from_str::<Value>(&identity).unwrap_or_default();
-        if phase["phase"].as_str().is_some_and(|p| p.starts_with("P2")) {
-            data["packing"] = "p2".into();
-        }
-    }
-    let path = file.with_file_name("parts.bin");
-    let frame = draw(&input(path.to_str().ok_or("bad path")?)?, &data, threads)?;
-    stage("png", || {
-        std::fs::write(
-            file.with_extension("rust.png"),
-            image::encode(frame.width, frame.height, &identity, &frame.rgba)?,
-        )?;
-        Ok(())
     })
 }
 

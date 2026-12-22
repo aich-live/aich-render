@@ -57,10 +57,10 @@ pub(super) fn depths(c: &Camera, pixels: &[Pixel]) -> Vec<f32> {
         .collect()
 }
 impl Pass<'_> {
-    fn visibility<const REPORT: bool>(&self, i: usize) -> (f64, f64) {
+    fn visibility(&self, i: usize) -> f64 {
         let c = self.view;
         if self.view.cut.is_some() {
-            return (1., 0.);
+            return 1.;
         }
         let l = self.light;
         let z = c.depth(&self.pixels[i]);
@@ -71,21 +71,16 @@ impl Pass<'_> {
         let u = (a / l.step() + l.w as f64 / 2.).floor() as isize;
         let v = (l.h as f64 / 2. - b / l.step()).floor() as isize;
         let mut lit = 0.;
-        let mut same = 0.;
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             let blocked = index(l, u.saturating_add(dx), v.saturating_add(dy)).is_some_and(|j| {
                 let p = &self.shadow[j];
-                let blocked = p.id != 0 && d > l.depth(p) + 2. * l.step();
-                if REPORT && blocked && p.id == self.pixels[i].id {
-                    same += 0.25;
-                }
-                blocked
+                p.id != 0 && d > l.depth(p) + 2. * l.step()
             });
             if !blocked {
                 lit += 0.25;
             }
         }
-        (lit, same)
+        lit
     }
 
     fn sun(&self) -> V {
@@ -93,38 +88,6 @@ impl Pass<'_> {
         [x, y, -z]
     }
 
-    // Same entity includes neighbouring cards, so it is an upper bound on self-shadow.
-    pub fn report(&self, cutout: bool) {
-        let light = self.sun();
-        let mut count = 0usize;
-        let mut away = 0usize;
-        let mut back = 0usize;
-        let mut blocked = 0.;
-        let mut same = 0.;
-        let mut lost = 0.;
-        for (i, p) in self
-            .pixels
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.planting && p.cutout == cutout)
-        {
-            let cosine = dot(light, p.n());
-            let (x, y) = self.view.xy(i);
-            let scale = if self.view.room { self.view.step() } else { 0. };
-            let eye = [-x * scale, -y * scale, 1.];
-            let (visibility, entity) = self.visibility::<true>(i);
-            count += 1;
-            away += (cosine < 0.) as usize;
-            back += (dot(eye, p.n()) < 0.) as usize;
-            blocked += 1. - visibility;
-            same += entity;
-            lost += visibility * (-cosine).max(0.);
-        }
-        eprintln!(
-            "plant cutout={cutout} samples={count} away_sun={away} away_eye={back} blocked={blocked} \
-             same_entity={same} lost_visible_cosine={lost:.3}"
-        );
-    }
     fn intensity(&self, i: usize, depth: &[f32], light: V) -> f64 {
         let diffuse = self.sky.map_or(0.68, |s| s[i] as f64);
         let gain = if self.view.room { 1.15 } else { 0.4 };
@@ -132,7 +95,7 @@ impl Pass<'_> {
         let cosine = dot(light, pixel.n());
         let incidence = cosine.max(0.);
         diffuse * contact(self.view, self.pixels, depth, i)
-            + gain * self.visibility::<false>(i).0 * incidence
+            + gain * self.visibility(i) * incidence
     }
     pub fn resolve(&self, w: usize, h: usize, threads: usize) -> Vec<[u8; 4]> {
         let c = self.view;

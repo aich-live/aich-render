@@ -3,3 +3,8 @@ work/
 *.f16
 data/
 /render.wasm
+node_modules/
+*.tgz
+/site/.vitepress/cache/
+/site/.vitepress/dist/
+/site/public/kernel/

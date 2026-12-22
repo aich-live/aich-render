@@ -1,0 +1,5 @@
+{
+  "name": "aich-live-render-site",
+  "assets": { "directory": "./.vitepress/dist" },
+  "routes": [{ "pattern": "render.aich.live", "custom_domain": true }]
+}

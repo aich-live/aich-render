@@ -8,7 +8,7 @@ fn view(projection: &str) -> Value {
         "position":[0,0,2], "target":[0,0,0], "up":[0,1,0], "width":3, "height":3,
         "nearM":1, "farM":4, "verticalSpanM":3, "verticalFovDeg":80, "projection":projection
     });
-    json!({"camera":camera, "lightCamera":camera, "frame":{"width":3,"height":3}, "packing":"p2"})
+    json!({"camera":camera, "lightCamera":camera, "frame":{"width":3,"height":3}, "raster":"banded"})
 }
 
 fn pane(id: u8, z: f64, alpha: f64) -> Vec<u8> {
@@ -44,9 +44,9 @@ fn front_tracks_visible_glazing_and_equal_depth_order() {
 
 #[test]
 fn cut_excludes_the_plane_and_everything_above_it() {
-    for packing in ["p1", "p2"] {
+    for raster in ["serial", "banded"] {
         let mut data = view("orthographic");
-        data["packing"] = json!(packing);
+        data["raster"] = json!(raster);
         let mut at = |y: f64| {
             data["cutY"] = json!(y);
             render(&triangle(), data.to_string().as_bytes(), 1)

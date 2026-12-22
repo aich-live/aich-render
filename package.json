@@ -1,7 +1,40 @@
 {
   "name": "aich-render",
-  "private": true,
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0",
   "type": "module",
-  "types": "./index.d.ts",
-  "exports": "./index.js"
+  "exports": "./index.js",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "render.wasm",
+    "docs/format.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "README.md",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown && node tests/copy.js",
+    "pretest": "npm run build && cargo build --locked --example frame",
+    "test": "cargo test --locked && node --test tests/*.mjs",
+    "packed": "node tests/packed.js",
+    "prepack": "npm run build",
+    "site:dev": "npm run build && vitepress dev site",
+    "site:build": "npm run build && vitepress build site"
+  },
+  "description": "WebAssembly still previews with per-sample entity IDs",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aich-live/aich-render.git"
+  },
+  "homepage": "https://render.aich.live",
+  "devDependencies": {
+    "vitepress": "1.6.4",
+    "vue": "3.5.22"
+  },
+  "types": "./index.d.ts"
 }

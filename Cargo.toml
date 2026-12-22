@@ -1,5 +1,5 @@
-# Standalone CPU lightmap baker and still renderer.
-# Image codecs and receipt digests use portable Rust libraries.
+# Packed still renderer for native and WebAssembly targets.
+# Preserve double precision in JSON camera parameters.
 [package]
 name = "aich-render"
 version = "0.1.0"
@@ -10,9 +10,6 @@ license = "MIT OR Apache-2.0"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-png = "0.17"
-jpeg-decoder = { version = "0.3", default-features = false }
-sha2 = { version = "0.10", default-features = false }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [profile.release]

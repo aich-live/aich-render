@@ -1,4 +1,4 @@
-// Linear-light mipmaps for repeating P2a greyscale finishes.
+// Linear-light mipmaps for repeating greyscale finishes.
 // Differentiate the hit on the triangle plane in camera space.
 use super::*;
 use std::sync::OnceLock;

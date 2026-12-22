@@ -1,4 +1,4 @@
-// Decode little-endian primitive records from export-p1.ts.
+// Decode little-endian primitive records.
 // Preserve original attribute precision and interpolate before transforming normals.
 use super::*;
 use std::io::Read;
@@ -52,7 +52,7 @@ pub fn read(mut data: &[u8]) -> Result<Vec<Part>> {
     }
     Ok(parts)
 }
-// Flags 3 and 4 parallel inline and shared textures, exclusively for P2a finishes.
+// Flags 3 and 4 parallel inline and shared textures, exclusively for filtered finishes.
 type Texture = (Arc<[u8]>, Option<Arc<finish::Map>>);
 fn texture(data: &mut &[u8], parts: &[Part], flag: u32, size: [usize; 2]) -> Result<Texture> {
     let filtered = matches!(flag, 3 | 4);
@@ -158,7 +158,7 @@ fn interp<const N: usize>(values: &[[f64; N]], ids: [usize; 3], weights: V) -> [
     from_fn(|i| dot(ids.map(|j| values[j][i]), weights))
 }
 impl Part {
-    // In the expanded P2 export only planting primitives carry vertex colours.
+    // Vertex colours identify planting in the cutout fixtures.
     pub fn planting(&self) -> bool {
         !self.color.is_empty()
     }
