@@ -28,11 +28,12 @@ const counters = `
 #[link(wasm_import_module = "env")]
 extern "C" {
     fn raster_counts(faces: f64, empty: f64, crossing: f64, tested: f64,
-                     crossing_tests: f64, large_tests: f64, sampled: f64, shaded: f64);
+                     crossing_tests: f64, large_tests: f64, sampled: f64, shaded: f64,
+                     depth_rejects: f64);
     fn mark(stage: u32);
     fn totals(rays: f64, nodes: f64, triangles: f64);
 }
-static mut STATS: [u64; 8] = [0; 8];
+static mut STATS: [u64; 9] = [0; 9];
 fn record(face: [V; 3], c: &Camera, n: usize) {
     let crossing = c.room && face.iter().any(|p| p[2] < c.near)
         && face.iter().any(|p| p[2] >= c.near);
@@ -47,9 +48,9 @@ fn record(face: [V; 3], c: &Camera, n: usize) {
 }
 fn pass_done() {
     unsafe {
-        let [a,b,c,d,e,f,g,h] = STATS.map(|v| v as f64);
-        raster_counts(a,b,c,d,e,f,g,h);
-        STATS = [0; 8];
+        let [a,b,c,d,e,f,g,h,i] = STATS.map(|v| v as f64);
+        raster_counts(a,b,c,d,e,f,g,h,i);
+        STATS = [0; 9];
     }
 }
 static mut RAYS: u64 = 0;
@@ -64,6 +65,31 @@ fn flush() {
     }
 }
 `
+
+function rasterHooks(edit, mark) {
+  edit('raster/schedule.rs', [
+    ['if fast && !camera.room {', `if shadow { crate::preview::pass_done(); ${mark(6)} }`]
+  ])
+  edit('raster.rs', [
+    ['if x0 >= x1', 'record(face, c, x1.saturating_sub(x0) * y1.saturating_sub(y0));'],
+    ['if z < near || z >= limit', 'if z >= near && z >= limit { unsafe { STATS[8] += 1; } }'],
+    ['if !c.room\n                    && (z < c.near', `if !c.room && z >= c.near &&
+        (z > self.depth[i] || (z == self.depth[i] && self.pixels[i].id != 0)) {
+        unsafe { STATS[8] += 1; }
+    }`],
+    ['let Some(rgba)', 'unsafe { STATS[6] += 1; }'],
+    ['self.store(part', 'unsafe { STATS[7] += 1; }']
+  ])
+  edit('raster/deferred.rs', [
+    ['if x0 >= x1', `let n = x1.saturating_sub(x0) * end.saturating_sub(start);
+      record(face, c, if area == 0. { 0 } else { n });`],
+    ['if z < c.near || z > limit', `if z >= c.near && (z > limit || (z == limit && pixels[i].id != 0)) {
+        unsafe { STATS[8] += 1; }
+    }`],
+    ['self.depth[i] = z;', 'unsafe { STATS[6] += 1; }'],
+    ['pixel.code =', 'unsafe { STATS[7] += 1; }']
+  ])
+}
 
 function instrument(dir) {
   function edit(file, changes) {
@@ -83,20 +109,8 @@ function instrument(dir) {
     ['let sky = tree.map', mark(2)],
     ['let pass = shade::Pass', 'flush();\n' + mark(5)]
   ])
-  edit('raster/schedule.rs', [
-    ['if fast && !camera.room {', `if shadow { crate::preview::pass_done(); ${mark(6)} }`]
-  ])
-  edit('raster.rs', [
-    ['if x0 >= x1', 'record(face, c, x1.saturating_sub(x0) * y1.saturating_sub(y0));'],
-    ['let Some(rgba)', 'unsafe { STATS[6] += 1; }'],
-    ['self.store(part', 'unsafe { STATS[7] += 1; }']
-  ])
-  edit('raster/deferred.rs', [
-    ['if x0 >= x1', `let n = x1.saturating_sub(x0) * end.saturating_sub(start);
-      record(face, c, if area == 0. { 0 } else { n });`],
-    ['self.depth[i] = z;', 'unsafe { STATS[6] += 1; }'],
-    ['pixel.code =', 'unsafe { STATS[7] += 1; }']
-  ])
+  rasterHooks(edit, mark)
+  edit('shade.rs', [['        out\n', mark(7)]])
   edit('sky.rs', [
     ['let mut samples = vec!', mark(3)],
     ['let mut values: Vec<_>', mark(4)]
@@ -125,8 +139,9 @@ async function build(rev, profile) {
   let memory
   const counts = [0, 0, 0]
   const passes = []
-  const raster_counts = (faces, empty, crossing, tested, crossingTests, largeTests, sampled, shaded) => {
-    passes.push({ faces, empty, crossing, tested, crossingTests, largeTests, sampled, shaded })
+  const raster_counts = (faces, empty, crossing, tested, crossingTests, largeTests,
+    sampled, shaded, depthRejects) => {
+    passes.push({ faces, empty, crossing, tested, crossingTests, largeTests, sampled, shaded, depthRejects })
   }
   const times = []
   const mark = i => { times[i] = performance.now() }
@@ -162,7 +177,7 @@ function render(model, scene) {
     assert.ok(actual.equals(expected), [scene.path, model.rev, name].join(' '))
   }
   if (model.times.length) {
-    const [a, b, c, d, e, f, light] = model.times
+    const [a, b, c, d, e, f, light, resolved] = model.times
     const [view, shadow] = model.passes
     assert.ok(view.tested && view.shaded, scene.path)
     const [rays, nodes, triangles] = model.counts
@@ -170,7 +185,8 @@ function render(model, scene) {
     console.log(model.rev, scene.path, { rays, nodes, triangles, setup: a - start,
       view, shadow, viewMs: (light ?? b) - a, shadowMs: b - (light ?? b),
       raster: b - a, tree: c - b, cells: scene.room ? d - c : 0, probes: scene.room ? e - d : 0,
-      filter: scene.room ? f - e : 0, resolveAndCopy: end - f })
+      filter: scene.room ? f - e : 0, resolveAndCopy: end - f,
+      resolveMs: resolved - f, frontAndCopyMs: end - resolved })
   }
   return end - start
 }
