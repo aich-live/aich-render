@@ -1,4 +1,4 @@
-# The worker runs a self-contained Linux executable.
-# Leave other targets on their native defaults.
-[target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "target-feature=+crt-static"]
+# Box traversal uses SIMD128. Without this flag the module still renders the same
+# pixels, but falls back to scalar traversal.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

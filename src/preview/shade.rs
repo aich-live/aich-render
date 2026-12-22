@@ -94,8 +94,7 @@ impl Pass<'_> {
         let pixel = &self.pixels[i];
         let cosine = dot(light, pixel.n());
         let incidence = cosine.max(0.);
-        diffuse * contact(self.view, self.pixels, depth, i)
-            + gain * self.visibility(i) * incidence
+        diffuse * contact(self.view, self.pixels, depth, i) + gain * self.visibility(i) * incidence
     }
     pub fn resolve(&self, w: usize, h: usize, threads: usize) -> Vec<[u8; 4]> {
         let c = self.view;

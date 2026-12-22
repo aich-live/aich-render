@@ -15,7 +15,7 @@ There is no path tracing.
 npm install aich-render
 ```
 
-Use Node.js 22+ with ES modules. The archive includes the Wasm binary and TypeScript declarations.
+Use Node.js 22+ with ES modules, or a browser with WebAssembly SIMD128. The archive includes the Wasm binary and TypeScript declarations.
 For direct browser imports, serve `index.js` beside `render.wasm` over HTTP.
 
 ## Quick start
@@ -115,7 +115,8 @@ Use bounded scenes. Wasm renders synchronously on one thread.
 
 Primitive order affects depth ties. Preserve record order and numeric precision.
 CI installs one archive offline on Linux x64 and arm64, macOS and Windows. It checks fixed SHA-256
-digests of dimensions, scale, RGBA and sample IDs for three synthetic views.
+digests of dimensions, scale, RGBA and sample IDs for four synthetic views.
+See the [frame times](https://github.com/aich-live/aich-render/blob/main/docs/benchmark.md) for one host.
 <!-- #endregion validation -->
 
 ## Development

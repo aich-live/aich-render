@@ -2,7 +2,9 @@
 // Capture the instance only during initialization to observe its memory high-water mark.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { load, pack, render } from 'aich-render'
 
 const triangle = {
@@ -30,6 +32,12 @@ try {
 } finally {
   WebAssembly.instantiate = instantiate
 }
+
+test('the module contains the SIMD box traversal', () => {
+  const path = fileURLToPath(new URL('./render.wasm', import.meta.resolve('aich-render')))
+  // Only that traversal uses f64x2.pmax. A build without SIMD128 draws the same pixels more slowly.
+  assert.ok(readFileSync(path).includes(Buffer.of(0xfd, 0xf7, 0x01)))
+})
 
 test('read both records with unaligned doubles, colours, UVs and a shared texture', () => {
   const uv = [0, 0, 1, 0, 0, 1]
@@ -107,4 +115,24 @@ test('fixed frame digests for sunlit red, a black section and translucent blue',
   const perspective = { ...camera, projection: 'perspective', verticalFovDeg: 80 }
   assert.equal(digest(pane, { ...view, camera: perspective }),
     'd967e1b3045d50e86e40261743fc4994c9cc7ac0cb37c6a4d327daa97c7b6b34')
+})
+
+test('fixed digest for a sunlit box behind glass, with sky light', () => {
+  const quad = (id, positions, normal, factor, blend = 0) => ({
+    id, positions, normals: Array(4).fill(normal).flat(), indices: [0, 1, 2, 0, 2, 3], factor, blend
+  })
+  const corners = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+    [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]
+  const faces = [[[4, 5, 6, 7], [0, 0, 1]], [[1, 0, 3, 2], [0, 0, -1]], [[5, 1, 2, 6], [1, 0, 0]],
+    [[0, 4, 7, 3], [-1, 0, 0]], [[7, 6, 2, 3], [0, 1, 0]], [[0, 1, 5, 4], [0, -1, 0]]]
+  const box = faces.map(([ids, normal]) =>
+    quad(1, ids.flatMap(i => corners[i]), normal, [0.54, 0.24, 0.09, 1]))
+  const pane = quad(2, [-0.75, -0.6, 1.01, 0.75, -0.6, 1.01, 0.75, 0.6, 1.01, -0.75, 0.6, 1.01],
+    [0, 0, 1], [0.04, 0.36, 0.76, 0.72], 1)
+  const eye = { position: [2, 1.6, 5], target: [0, 0, 0], up: [0, 1, 0], width: 400, height: 300,
+    nearM: 0.1, farM: 20, projection: 'perspective', verticalFovDeg: 36 }
+  const lightCamera = { ...eye, position: [-3, 6, 4], projection: 'orthographic', verticalSpanM: 5 }
+  assert.equal(digest(pack([...box, pane]),
+    { camera: eye, lightCamera, frame: { width: 400, height: 300 }, raster: 'banded' }),
+  '81d99c8c4c578502d331f24bebf107b51b4d6013894a5897e1682e40a6d389f7')
 })
