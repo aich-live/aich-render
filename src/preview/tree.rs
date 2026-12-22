@@ -141,7 +141,7 @@ impl Tree {
                 }
             } else {
                 let start = child.index as usize;
-                for &face in &self.faces[start..start + child.count as usize] {
+                for face in &self.faces[start..start + child.count as usize] {
                     if let Some(t) = ray.dir.projection.intersect(face, ray.p) {
                         let v = sub(add(ray.p, mul(ray.dir.d, t)), ray.p);
                         let distance = dot(v, v).sqrt();
