@@ -150,5 +150,5 @@ test('fixed digest for a jointed floor seen at a grazing angle', () => {
   const lightCamera = { ...eye, position: [-3, 9, 4], target: [0, 0, -4], projection: 'orthographic',
     verticalSpanM: 20 }
   assert.equal(digest(pack([floor]), { camera: eye, lightCamera, frame: { width: 200, height: 150 } }),
-    'PENDING')
+    '56c13a3fa02fcbf52430154d702a09f8fad8c453bcd8998419d3bd3d1e0983cf')
 })
