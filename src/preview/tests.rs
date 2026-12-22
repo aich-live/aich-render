@@ -166,5 +166,6 @@ fn only_tagged_finishes_average_minified_checks_in_linear_light() {
     }
 }
 
+mod finishes;
 mod foliage;
 mod library;

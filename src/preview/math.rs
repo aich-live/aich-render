@@ -135,6 +135,11 @@ fn split(mut x: f64) -> (f64, f64) {
     let hi = head(zh + zl + offset + n);
     (hi, zl - (((hi - n) - offset) - zh))
 }
+// Positive finite inputs only, as in the logarithm step of pow.
+pub fn log2(x: f64) -> f64 {
+    let (hi, lo) = split(x);
+    hi + lo
+}
 pub fn pow(x: f64, y: f64) -> f64 {
     if x == 0. || x == 1. {
         return x;

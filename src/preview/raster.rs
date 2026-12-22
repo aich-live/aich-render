@@ -1,6 +1,7 @@
 // Traverse triangles in input order so equal-depth ties keep the first primitive.
 // Perspective intersections use a clipped bounding polygon and the original face.
 use super::*;
+use finish::Filter;
 mod deferred;
 mod projection;
 mod schedule;
@@ -168,10 +169,10 @@ impl Pass<'_> {
         if x0 >= x1 || y0 >= y1 {
             return;
         }
-        let gradient = if self.shadow || (c.room && part.blend == 0) {
+        let filter = if self.shadow || (c.room && part.blend == 0) {
             None
         } else {
-            part.gradient(ids, face, c.step())
+            part.gradient(ids, face, c.step()).map(|g| g.filter(c.room))
         };
         let focal = c.h as f64 / c.span;
         let trim = c.room && projection::can_trim(&face, x1 - x0);
@@ -202,7 +203,7 @@ impl Pass<'_> {
                 if c.room && !self.shadow && self.defer(part, ids, key, i, z, w) {
                     continue;
                 }
-                let Some(rgba) = self.sample(part, ids, w, d, z, gradient.as_ref()) else {
+                let Some(rgba) = self.sample(part, ids, w, d, z, filter.as_ref()) else {
                     continue;
                 };
                 self.store(part, ids, face, d, i, z, w, rgba);
@@ -239,7 +240,7 @@ impl Pass<'_> {
         w: V,
         d: V,
         z: f64,
-        gradient: Option<&finish::Gradient>,
+        filter: Option<&Filter>,
     ) -> Option<[f64; 4]> {
         if self.shadow {
             if part.cutoff >= 0. && part.alpha(ids, w) < part.cutoff {
@@ -247,15 +248,12 @@ impl Pass<'_> {
             }
             return Some([0., 0., 0., 1.]);
         }
-        let Some(g) = gradient else {
-            return Some(part.colour(ids, w));
+        let footprint = match filter {
+            None => return Some(part.colour(ids, w)),
+            Some(Filter::Perspective(g)) => g.footprint(d, z),
+            Some(Filter::Orthographic(f)) => *f,
         };
-        let width = if self.c.room {
-            g.width(d, z)
-        } else {
-            g.width([0., 0., 1.], 1.)
-        };
-        Some(part.filtered(ids, w, width))
+        Some(part.filtered(ids, w, footprint))
     }
     fn store(
         &mut self,

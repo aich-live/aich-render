@@ -193,9 +193,9 @@ impl Part {
         let uv = ids.map(|i| self.uv[i]);
         Some(finish::Gradient::new(face, uv, self.size[0] as f64 * step))
     }
-    pub fn filtered(&self, ids: [usize; 3], weights: V, width: f64) -> [f64; 4] {
+    pub fn filtered(&self, ids: [usize; 3], weights: V, footprint: finish::Footprint) -> [f64; 4] {
         let uv = interp(&self.uv, ids, weights);
-        let byte = self.finish.as_ref().unwrap().sample(uv, width);
+        let byte = self.finish.as_ref().unwrap().sample(uv, footprint);
         let [r, g, b] = self.tint()[byte];
         [r as f64, g as f64, b as f64, self.factor[3]]
     }

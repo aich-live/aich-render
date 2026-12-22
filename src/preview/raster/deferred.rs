@@ -6,7 +6,6 @@ use super::*;
 struct Hit {
     part: u32,
     face: u32,
-    width: f64,
     weights: V,
 }
 
@@ -64,14 +63,34 @@ fn draw<const SHADOW: bool>(parts: &[Part], c: &Camera, first: usize, pixels: &m
             band.triangle::<SHADOW>(part, ids, face, hit, pixels);
         }
     }
+    resolve_band(parts, &band, pixels, SHADOW);
+}
+
+fn resolve_band(parts: &[Part], band: &Band<'_>, pixels: &mut [Pixel], shadow: bool) {
+    let c = band.camera;
+    let mut previous = None;
+    let mut footprint = None;
     for (i, pixel) in pixels.iter_mut().enumerate() {
         if pixel.id == 0 {
             continue;
         }
         pixel.code = math::round(16777215. * (band.depth[i] - c.near) / (c.far - c.near)) as u32;
-        if !SHADOW {
+        if !shadow {
             let hit = band.hits[i];
-            surface(c, &parts[hit.part as usize], hit, pixel);
+            let part = &parts[hit.part as usize];
+            let key = (hit.part, hit.face);
+            if previous != Some(key) {
+                let ids = part.faces[hit.face as usize];
+                footprint = if part.has_finish() {
+                    let face = ids.map(|j| project(sub(part.points[j], c.eye), c.basis));
+                    part.gradient(ids, face, c.step())
+                        .map(|g| g.footprint([0., 0., 1.], 1.))
+                } else {
+                    None
+                };
+                previous = Some(key);
+            }
+            surface(c, part, hit, pixel, footprint);
         }
     }
 }
@@ -104,17 +123,23 @@ pub(super) fn resolve_room(parts: &[Part], pass: &mut Pass<'_>) {
             part: key.0,
             face: key.1,
             weights: weights(face, d, z).unwrap(),
-            width: gradient.as_ref().map_or(0., |g| g.width(d, z)),
         };
         pixel.code = math::round(16777215. * (z - c.near) / (c.far - c.near)) as u32;
-        surface(c, part, hit, pixel);
+        let footprint = gradient.as_ref().map(|g| g.footprint(d, z));
+        surface(c, part, hit, pixel, footprint);
     }
 }
 
-fn surface(c: &Camera, part: &Part, hit: Hit, pixel: &mut Pixel) {
+fn surface(
+    c: &Camera,
+    part: &Part,
+    hit: Hit,
+    pixel: &mut Pixel,
+    footprint: Option<finish::Footprint>,
+) {
     let ids = part.faces[hit.face as usize];
-    let rgba = if part.has_finish() {
-        part.filtered(ids, hit.weights, hit.width)
+    let rgba = if let Some(filter) = footprint {
+        part.filtered(ids, hit.weights, filter)
     } else {
         part.colour(ids, hit.weights)
     };
@@ -130,7 +155,7 @@ impl Band<'_> {
         part: &Part,
         ids: [usize; 3],
         face: Face,
-        mut hit: Hit,
+        hit: Hit,
         pixels: &mut [Pixel],
     ) {
         let c = self.camera;
@@ -141,9 +166,6 @@ impl Band<'_> {
         let area = edge(a, b, d[0], d[1]);
         if x0 >= x1 || start >= end || area == 0. {
             return;
-        }
-        if !SHADOW {
-            hit.width = footprint(part, ids, face, c.step());
         }
         for y in start..end {
             let v = (c.h as f64 / 2. - y as f64 - 0.5) * c.step();
@@ -172,11 +194,6 @@ impl Band<'_> {
             }
         }
     }
-}
-
-fn footprint(part: &Part, ids: [usize; 3], face: Face, step: f64) -> f64 {
-    part.gradient(ids, face, step)
-        .map_or(0., |g| g.width([0., 0., 1.], 1.))
 }
 
 // Keep the reference division and tolerance even on shared edges.
