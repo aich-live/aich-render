@@ -25,6 +25,17 @@ fn card(alpha: u8) -> Vec<u8> {
 }
 
 #[test]
+fn room_finish_uses_material_alpha_even_with_a_transparent_texel() {
+    let mut finish = card(0);
+    finish[12] = 3;
+    let mut parts = mesh::read(&[finish, triangle()].concat()).unwrap();
+    parts[0].id = 17;
+    let pixels = raster::render(&parts, &camera("perspective"), false);
+    assert_eq!((pixels[4].id, pixels[4].front), (17, 17));
+    assert_eq!(pixels[4].code, 8388608);
+}
+
+#[test]
 fn cutout_and_depth_ties_match_in_both_passes() {
     let light = camera("orthographic");
     for projection in ["perspective", "orthographic"] {
@@ -44,6 +55,7 @@ fn cutout_and_depth_ties_match_in_both_passes() {
                         (b.id, b.code, b.rgb, b.normal)
                     );
                     assert_eq!(a.planting, b.planting);
+                    assert_eq!((a.front, a.glass), (b.front, b.glass));
                 }
                 for (a, b) in map.iter().zip(&shadow) {
                     assert_eq!((a.id, a.code), (b.id, b.code));

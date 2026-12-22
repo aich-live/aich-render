@@ -53,7 +53,7 @@ fn render_rows(
         layers: vec![],
         rows,
     };
-    for part in parts {
+    for (index, part) in parts.iter().enumerate() {
         if shadow && part.blend != 0 {
             continue;
         }
@@ -65,9 +65,12 @@ fn render_rows(
         if pass.rows.len() != c.h && schedule::outside(c, &points, pass.rows.start, pass.rows.end) {
             continue;
         }
-        for &ids in &part.faces {
-            pass.draw(part, ids, ids.map(|i| points[i]));
+        for (j, &ids) in part.faces.iter().enumerate() {
+            pass.draw(part, ids, ids.map(|i| points[i]), (index as u32, j as u32));
         }
+    }
+    if c.room && !shadow {
+        deferred::resolve_room(parts, &mut pass);
     }
     // Stable far-to-near order leaves the last equal-depth pane in front.
     pass.layers.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -140,6 +143,9 @@ fn perspective(face: Face, d: V, near: f64, limit: f64) -> Option<(f64, V)> {
     if z < near || z >= limit {
         return None;
     }
+    Some((z, weights(face, d, z)?))
+}
+fn weights(face: Face, d: V, z: f64) -> Option<V> {
     let [a, b, c] = face;
     let p = sub(mul(d, z), a);
     let u = sub(c, a);
@@ -151,10 +157,10 @@ fn perspective(face: Face, d: V, near: f64, limit: f64) -> Option<(f64, V)> {
     }
     let x = (bb * dot(u, p) - ab * dot(v, p)) * (1. / det);
     let y = (aa * dot(v, p) - ab * dot(u, p)) * (1. / det);
-    Some((z, [1. - x - y, y, x]))
+    Some([1. - x - y, y, x])
 }
 impl Pass<'_> {
-    fn draw(&mut self, part: &Part, ids: [usize; 3], face: Face) {
+    fn draw(&mut self, part: &Part, ids: [usize; 3], face: Face, key: (u32, u32)) {
         let c = self.c;
         let [x0, y0, x1, y1] = bounds(c, face);
         let y0 = y0.max(self.rows.start);
@@ -162,7 +168,7 @@ impl Pass<'_> {
         if x0 >= x1 || y0 >= y1 {
             return;
         }
-        let gradient = if self.shadow {
+        let gradient = if self.shadow || (c.room && part.blend == 0) {
             None
         } else {
             part.gradient(ids, face, c.step())
@@ -188,12 +194,30 @@ impl Pass<'_> {
                 {
                     continue;
                 }
+                if c.room && !self.shadow && self.defer(part, ids, key, i, z, w) {
+                    continue;
+                }
                 let Some(rgba) = self.sample(part, ids, w, d, z, gradient.as_ref()) else {
                     continue;
                 };
                 self.store(part, ids, face, d, i, z, w, rgba);
             }
         }
+    }
+    // Only translucent layers still require immediate colour sampling.
+    fn defer(&mut self, part: &Part, ids: [usize; 3], key: (u32, u32), i: usize, z: f64, w: V) -> bool {
+        let alpha = part.camera_alpha(ids, w);
+        if alpha < part.cutoff {
+            return true;
+        }
+        if part.blend != 0 && alpha < 1. {
+            return false;
+        }
+        self.depth[i] = z;
+        let pixel = &mut self.pixels[i];
+        pixel.id = part.id;
+        (pixel.front, pixel.code) = key;
+        true
     }
     fn sample(
         &self,

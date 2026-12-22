@@ -222,6 +222,14 @@ impl Part {
         }
         a
     }
+    // Filtered finishes take alpha solely from the material.
+    pub fn camera_alpha(&self, ids: [usize; 3], weights: V) -> f64 {
+        if self.has_finish() {
+            self.factor[3]
+        } else {
+            self.alpha(ids, weights)
+        }
+    }
     pub fn colour(&self, ids: [usize; 3], weights: V) -> [f64; 4] {
         let texture = !self.rgba.is_empty() && !self.uv.is_empty();
         if !texture && self.color.is_empty() {

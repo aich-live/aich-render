@@ -66,7 +66,7 @@ fn flush() {
 }
 `
 
-function rasterHooks(edit, mark) {
+function rasterHooks(edit, mark, roomDeferred) {
   edit('raster/schedule.rs', [
     ['if fast && !camera.room {', `if shadow { crate::preview::pass_done(); ${mark(6)} }`]
   ])
@@ -77,7 +77,8 @@ function rasterHooks(edit, mark) {
         (z > self.depth[i] || (z == self.depth[i] && self.pixels[i].id != 0)) {
         unsafe { STATS[8] += 1; }
     }`],
-    ['let Some(rgba)', 'unsafe { STATS[6] += 1; }'],
+    [roomDeferred ? 'if c.room && !self.shadow && self.defer' : 'let Some(rgba)',
+      'unsafe { STATS[6] += 1; }'],
     ['self.store(part', 'unsafe { STATS[7] += 1; }']
   ])
   edit('raster/deferred.rs', [
@@ -87,7 +88,8 @@ function rasterHooks(edit, mark) {
         unsafe { STATS[8] += 1; }
     }`],
     ['self.depth[i] = z;', 'unsafe { STATS[6] += 1; }'],
-    ['pixel.code =', 'unsafe { STATS[7] += 1; }']
+    ['pixel.code = math::round(16777215. * (band.depth', 'unsafe { STATS[7] += 1; }'],
+    ...(roomDeferred ? [['surface(c, part, hit, pixel);', 'unsafe { STATS[7] += 1; }']] : [])
   ])
 }
 
@@ -109,7 +111,8 @@ function instrument(dir) {
     ['let sky = tree.map', mark(2)],
     ['let pass = shade::Pass', 'flush();\n' + mark(5)]
   ])
-  rasterHooks(edit, mark)
+  const raster = readFileSync(join(dir, 'src/preview/raster.rs'), 'utf8')
+  rasterHooks(edit, mark, raster.includes('deferred::resolve_room('))
   edit('shade.rs', [['        out\n', mark(7)]])
   edit('sky.rs', [
     ['let mut samples = vec!', mark(3)],
