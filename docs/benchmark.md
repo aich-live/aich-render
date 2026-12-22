@@ -38,3 +38,16 @@ Each scene has three timed calls, and the table uses the median of each scene. T
 decoding the packed scene and copying the results. Loading the module took 3.4 ms. The scenes
 are not distributed, so these figures cannot be reproduced from this repository. They
 describe these scenes and this host only.
+
+## Version 0.2.0 against 0.1.1
+
+Total time for one 400 × 300 view of each of 32 residential scenes with textured finishes.
+Each view takes the median of three calls per version in alternating order, on one thread.
+
+| View | 0.1.1 s | 0.2.0 s | Speedup of the total | Least favourable scene |
+| --- | ---: | ---: | ---: | ---: |
+| Interior | 161.2 | 103.9 | 1.55× | 1.20× |
+| Exterior | 25.4 | 23.1 | 1.10× | 0.95× |
+
+The host is a shared Linux x86_64 virtual machine and is slower than the one above. Compare the
+ratios, not the times, with the other tables. The scenes are not distributed.
