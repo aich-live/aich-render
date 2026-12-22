@@ -43,7 +43,7 @@ function instrument(dir) {
     ['let pass = shade::Pass', mark(5)]
   ])
   edit('sky.rs', [
-    ['parallel(&mut samples', mark(3)],
+    ['let mut samples = vec!', mark(3)],
     ['let mut values: Vec<_>', mark(4)]
   ])
   edit('tree.rs', [

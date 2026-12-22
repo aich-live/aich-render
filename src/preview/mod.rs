@@ -124,21 +124,29 @@ impl Camera {
     }
 }
 fn parallel<T: Send>(output: &mut [T], threads: usize, work: impl Fn(usize) -> T + Sync) {
-    if threads == 1 {
-        for (i, slot) in output.iter_mut().enumerate() {
-            *slot = work(i);
+    with_scratch(output, threads, |_: &mut (), i| work(i));
+}
+
+fn with_scratch<T: Send, S: Default>(
+    output: &mut [T],
+    threads: usize,
+    work: impl Fn(&mut S, usize) -> T + Sync,
+) {
+    let fill = |rows: &mut [T], start: usize| {
+        let mut scratch = S::default();
+        for (i, slot) in rows.iter_mut().enumerate() {
+            *slot = work(&mut scratch, start + i);
         }
+    };
+    if threads == 1 {
+        fill(output, 0);
         return;
     }
     let chunk = output.len().div_ceil(threads).max(1);
-    let work = &work;
+    let fill = &fill;
     std::thread::scope(|scope| {
         for (k, rows) in output.chunks_mut(chunk).enumerate() {
-            scope.spawn(move || {
-                for (j, v) in rows.iter_mut().enumerate() {
-                    *v = work(k * chunk + j);
-                }
-            });
+            scope.spawn(move || fill(rows, k * chunk));
         }
     });
 }

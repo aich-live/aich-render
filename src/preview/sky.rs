@@ -23,18 +23,22 @@ fn directions(cells: usize, pixels: usize) -> Vec<Vec<tree::Direction>> {
         })
         .collect()
 }
-fn probe(tree: &tree::Tree, (p, n): (V, V), dirs: &[tree::Direction]) -> f32 {
+fn probe(
+    tree: &tree::Tree,
+    (p, n): (V, V),
+    dirs: &[tree::Direction],
+    stack: &mut tree::Stack,
+) -> f32 {
     let origin = add(p, mul(n, 0.001));
     let mut light = 0.;
     let mut weight = 0.;
-    let mut stack = tree::Stack::default();
     for dir in dirs {
         let d = dir.d;
         let cosine = dot(n, d);
         if cosine <= 0. {
             continue;
         }
-        let distance = tree.trace(origin, dir, &mut stack);
+        let distance = tree.trace(origin, dir, stack);
         let radiance = if distance.is_finite() {
             let bounce = 0.16 + 0.65 * d[1].max(0.);
             bounce * (0.18 + 0.82 * (1. - math::exp(-distance / 0.8)))
@@ -72,10 +76,11 @@ pub fn sample(tree: &tree::Tree, c: &Camera, pixels: &[Pixel], threads: usize) -
             probes.len() - 1
         });
     }
+    drop(cache);
     let dirs = directions(probes.len(), pixels.len());
     let mut samples = vec![0.; probes.len()];
-    parallel(&mut samples, threads, |i| {
-        probe(tree, probes[i], &dirs[i % dirs.len()])
+    with_scratch(&mut samples, threads, |stack, i| {
+        probe(tree, probes[i], &dirs[i % dirs.len()], stack)
     });
     let mut values: Vec<_> = cells
         .iter()
