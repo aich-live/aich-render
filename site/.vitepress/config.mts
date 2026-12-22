@@ -18,6 +18,7 @@ export default defineConfig({
       { text: "Performance", link: "/benchmark" },
       { text: "Validation", link: "/validation" },
       { text: "GitHub", link: github },
+      { text: "npm", link: `https://www.npmjs.com/package/${pkg.name}` },
     ],
     footer: { message: pkg.license },
   },
