@@ -25,6 +25,7 @@ function fixture(path) {
 
 // Only the disposable single-threaded Wasm build contains these counters.
 const counters = `
+#[link(wasm_import_module = "env")]
 extern "C" {
     fn mark(stage: u32);
     fn totals(rays: f64, nodes: f64, triangles: f64);
