@@ -27,8 +27,30 @@ function fixture(path) {
 const counters = `
 #[link(wasm_import_module = "env")]
 extern "C" {
+    fn raster_counts(faces: f64, empty: f64, crossing: f64, tested: f64,
+                     crossing_tests: f64, large_tests: f64, sampled: f64, shaded: f64);
     fn mark(stage: u32);
     fn totals(rays: f64, nodes: f64, triangles: f64);
+}
+static mut STATS: [u64; 8] = [0; 8];
+fn record(face: [V; 3], c: &Camera, n: usize) {
+    let crossing = c.room && face.iter().any(|p| p[2] < c.near)
+        && face.iter().any(|p| p[2] >= c.near);
+    unsafe {
+        STATS[0] += 1;
+        STATS[1] += (n == 0) as u64;
+        STATS[2] += crossing as u64;
+        STATS[3] += n as u64;
+        STATS[4] += (crossing as usize * n) as u64;
+        STATS[5] += ((n >= c.w * c.h / 2) as usize * n) as u64;
+    }
+}
+fn pass_done() {
+    unsafe {
+        let [a,b,c,d,e,f,g,h] = STATS.map(|v| v as f64);
+        raster_counts(a,b,c,d,e,f,g,h);
+        STATS = [0; 8];
+    }
 }
 static mut RAYS: u64 = 0;
 static mut NODES: u64 = 0;
@@ -57,9 +79,23 @@ function instrument(dir) {
   edit('mod.rs', [
     ['if view.room && threads >= 3 {', mark(0)],
     ['mod finish;', counters],
-    ['(pixels, shadow, view.room.then(build))', mark(1)],
+    ['(pixels, shadow, view.room.then(build))', mark(1) + '\npass_done();'],
     ['let sky = tree.map', mark(2)],
-    ['let pass = shade::Pass', mark(5) + '\nflush();']
+    ['let pass = shade::Pass', 'flush();\n' + mark(5)]
+  ])
+  edit('raster/schedule.rs', [
+    ['if fast && !camera.room {', `if shadow { crate::preview::pass_done(); ${mark(6)} }`]
+  ])
+  edit('raster.rs', [
+    ['if x0 >= x1', 'record(face, c, x1.saturating_sub(x0) * y1.saturating_sub(y0));'],
+    ['let Some(rgba)', 'unsafe { STATS[6] += 1; }'],
+    ['self.store(part', 'unsafe { STATS[7] += 1; }']
+  ])
+  edit('raster/deferred.rs', [
+    ['if x0 >= x1', `let n = x1.saturating_sub(x0) * end.saturating_sub(start);
+      record(face, c, if area == 0. { 0 } else { n });`],
+    ['self.depth[i] = z;', 'unsafe { STATS[6] += 1; }'],
+    ['pixel.code =', 'unsafe { STATS[7] += 1; }']
   ])
   edit('sky.rs', [
     ['let mut samples = vec!', mark(3)],
@@ -88,12 +124,16 @@ async function build(rev, profile) {
   const instantiate = WebAssembly.instantiate
   let memory
   const counts = [0, 0, 0]
+  const passes = []
+  const raster_counts = (faces, empty, crossing, tested, crossingTests, largeTests, sampled, shaded) => {
+    passes.push({ faces, empty, crossing, tested, crossingTests, largeTests, sampled, shaded })
+  }
   const times = []
   const mark = i => { times[i] = performance.now() }
   const totals = (...values) => counts.splice(0, 3, ...values)
   try {
     WebAssembly.instantiate = async data => {
-      const result = await instantiate(data, { env: { mark, totals } })
+      const result = await instantiate(data, { env: { mark, totals, raster_counts } })
       memory = result.instance.exports.memory
       return result
     }
@@ -101,11 +141,12 @@ async function build(rev, profile) {
   } finally {
     WebAssembly.instantiate = instantiate
   }
-  return { rev, api, counts, times, memory, measurements: [] }
+  return { rev, api, counts, passes, times, memory, measurements: [] }
 }
 
 function render(model, scene) {
   model.counts.fill(0)
+  model.passes.length = 0
   model.times.length = 0
   const start = performance.now()
   const { rgba, front } = model.api.render(scene.parts, scene.view)
@@ -121,10 +162,13 @@ function render(model, scene) {
     assert.ok(actual.equals(expected), [scene.path, model.rev, name].join(' '))
   }
   if (model.times.length) {
-    const [a, b, c, d, e, f] = model.times
+    const [a, b, c, d, e, f, light] = model.times
+    const [view, shadow] = model.passes
+    assert.ok(view.tested && view.shaded, scene.path)
     const [rays, nodes, triangles] = model.counts
     if (scene.room) assert.ok(rays > 0 && triangles > 0, 'no sky work ' + scene.path)
     console.log(model.rev, scene.path, { rays, nodes, triangles, setup: a - start,
+      view, shadow, viewMs: (light ?? b) - a, shadowMs: b - (light ?? b),
       raster: b - a, tree: c - b, cells: scene.room ? d - c : 0, probes: scene.room ? e - d : 0,
       filter: scene.room ? f - e : 0, resolveAndCopy: end - f })
   }
