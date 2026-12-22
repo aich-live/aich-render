@@ -25,7 +25,16 @@ pub(super) fn contact(c: &Camera, pixels: &[Pixel], depth: &[f32], i: usize) -> 
     let neg = math::round(-radius) as isize;
     let a = math::round(0.7 * radius) as isize;
     let b = math::round(-0.7 * radius) as isize;
-    let dirs = [(pos, 0), (neg, 0), (0, pos), (0, neg), (a, a), (b, a), (a, b), (b, b)];
+    let dirs = [
+        (pos, 0),
+        (neg, 0),
+        (0, pos),
+        (0, neg),
+        (a, a),
+        (b, a),
+        (a, b),
+        (b, b),
+    ];
     for (dx, dy) in dirs {
         let u = col + dx;
         let v = row + dy;

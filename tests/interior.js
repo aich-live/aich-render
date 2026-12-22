@@ -226,6 +226,8 @@ async function main() {
     await benchmark(revisions, scenes)
   } finally {
     // Rebuild the normal module in the shared target even after a comparison fails.
+    // Touch the source first: Cargo compares timestamps and would keep the profiled build.
+    writeFileSync('src/lib.rs', readFileSync('src/lib.rs'))
     run('npm', ['test'], process.cwd())
   }
 }

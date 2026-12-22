@@ -210,7 +210,15 @@ impl Pass<'_> {
         }
     }
     // Only translucent layers still require immediate colour sampling.
-    fn defer(&mut self, part: &Part, ids: [usize; 3], key: (u32, u32), i: usize, z: f64, w: V) -> bool {
+    fn defer(
+        &mut self,
+        part: &Part,
+        ids: [usize; 3],
+        key: (u32, u32),
+        i: usize,
+        z: f64,
+        w: V,
+    ) -> bool {
         let alpha = part.camera_alpha(ids, w);
         if alpha < part.cutoff {
             return true;
