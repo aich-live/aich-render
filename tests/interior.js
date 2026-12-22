@@ -23,7 +23,25 @@ function fixture(path) {
   return { path, view, parts, room: camera.projection === 'perspective' }
 }
 
-// Inject probes into disposable sources only. Keep timing runs free of counters.
+// Only the disposable single-threaded Wasm build contains these counters.
+const counters = `
+extern "C" {
+    fn mark(stage: u32);
+    fn totals(rays: f64, nodes: f64, triangles: f64);
+}
+static mut RAYS: u64 = 0;
+static mut NODES: u64 = 0;
+static mut TRIANGLES: u64 = 0;
+fn flush() {
+    unsafe {
+        totals(RAYS as f64, NODES as f64, TRIANGLES as f64);
+        RAYS = 0;
+        NODES = 0;
+        TRIANGLES = 0;
+    }
+}
+`
+
 function instrument(dir) {
   function edit(file, changes) {
     const path = join(dir, 'src/preview', file)
@@ -37,19 +55,19 @@ function instrument(dir) {
   const mark = i => `unsafe { crate::preview::mark(${i}); }`
   edit('mod.rs', [
     ['if view.room && threads >= 3 {', mark(0)],
-    ['mod finish;', 'extern "C" { fn mark(stage: u32); fn count(kind: u32, n: u32); }'],
+    ['mod finish;', counters],
     ['(pixels, shadow, view.room.then(build))', mark(1)],
     ['let sky = tree.map', mark(2)],
-    ['let pass = shade::Pass', mark(5)]
+    ['let pass = shade::Pass', mark(5) + '\nflush();']
   ])
   edit('sky.rs', [
     ['let mut samples = vec!', mark(3)],
     ['let mut values: Vec<_>', mark(4)]
   ])
   edit('tree.rs', [
-    ['if self.faces.is_empty() {', 'unsafe { crate::preview::count(0, 1); }'],
-    ['let node = &self.nodes[child.index as usize];', 'unsafe { crate::preview::count(1, 1); }'],
-    ['let start = child.index as usize;', 'unsafe { crate::preview::count(2, child.count); }']
+    ['if self.faces.is_empty() {', 'unsafe { super::RAYS += 1; }'],
+    ['let node = &self.nodes[child.index as usize];', 'unsafe { super::NODES += 1; }'],
+    ['let start = child.index as usize;', 'unsafe { super::TRIANGLES += child.count as u64; }']
   ])
 }
 
@@ -71,10 +89,10 @@ async function build(rev, profile) {
   const counts = [0, 0, 0]
   const times = []
   const mark = i => { times[i] = performance.now() }
-  const count = (i, n) => { counts[i] += n }
+  const totals = (...values) => counts.splice(0, 3, ...values)
   try {
     WebAssembly.instantiate = async data => {
-      const result = await instantiate(data, { env: { mark, count } })
+      const result = await instantiate(data, { env: { mark, totals } })
       memory = result.instance.exports.memory
       return result
     }
@@ -82,7 +100,7 @@ async function build(rev, profile) {
   } finally {
     WebAssembly.instantiate = instantiate
   }
-  return { rev, api, counts, times, memory, dir, measurements: [] }
+  return { rev, api, counts, times, memory, measurements: [] }
 }
 
 function render(model, scene) {
@@ -123,11 +141,19 @@ async function main() {
   assert.ok(target && target.startsWith('/'), 'need absolute CARGO_TARGET_DIR')
   assert.ok(!git('status', '--porcelain', '--untracked-files=no'), 'dirty tracked files')
   console.log({ head, base, node: process.version })
-  run('npm', ['test'], process.cwd())
   const revisions = [base, ...git('rev-list', '--reverse', base + '..' + head,
     '--', 'src/preview', ':(exclude)src/preview/tree/tests.rs')
     .split('\n').filter(Boolean)]
   assert.ok(revisions.length > 1, 'missing candidate')
+  try {
+    await benchmark(revisions, scenes)
+  } finally {
+    // Rebuild the normal module in the shared target even after a comparison fails.
+    run('npm', ['test'], process.cwd())
+  }
+}
+
+async function benchmark(revisions, scenes) {
   const models = []
   for (const rev of revisions) models.push(await build(rev, false))
   for (const scene of scenes) {
@@ -147,10 +173,14 @@ async function main() {
     delete scene.expected
   }
   report(models)
+  await profiles(revisions, scenes, models[0])
+}
+
+async function profiles(revisions, scenes, baseline) {
   for (const rev of revisions) {
     const profile = await build(rev, true)
     for (const scene of scenes) {
-      render(models[0], scene)
+      render(baseline, scene)
       render(profile, scene)
       assert.ok(profile.times.length, 'missing stage markers')
       delete scene.expected
