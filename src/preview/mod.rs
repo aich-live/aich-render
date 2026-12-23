@@ -1,6 +1,7 @@
 // Render packed triangle records with a JSON view.
 // Keep all scene arithmetic in doubles until an explicit raster storage boundary.
 mod finish;
+mod lanes;
 // The constants keep every digit of the fdlibm sources.
 #[allow(clippy::approx_constant, clippy::excessive_precision)]
 mod math;
@@ -226,7 +227,7 @@ fn draw(bytes: &[u8], data: &Value, threads: usize) -> Result<Frame> {
     }
     let fast = data["raster"] == "banded";
     let (pixels, shadow, tree) = geometry(&parts, &view, &light, threads, fast);
-    let sky = tree.map(|tree| sky::sample(&tree, &view, &pixels, threads));
+    let sky = tree.map(|tree| sky::sample(tree, &view, &pixels, threads));
     let pass = shade::Pass {
         view: &view,
         light: &light,

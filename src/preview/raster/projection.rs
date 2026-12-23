@@ -201,6 +201,13 @@ impl Projection {
         }
     }
 
+    // The dominant axis and the two others, then the shear along each and the scale.
+    #[inline]
+    pub fn parts(&self) -> ([usize; 3], V) {
+        let (kz, kx, ky) = self.axes;
+        ([kz, kx, ky], self.scale)
+    }
+
     #[inline]
     pub fn intersect(&self, [a, b, c]: &Face, o: V) -> Option<f64> {
         let (kz, kx, ky) = self.axes;

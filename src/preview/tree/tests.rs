@@ -1,10 +1,11 @@
-// Check both dispatch and scalar traversal against an unpruned face scan.
+// Check traversal against an unpruned face scan.
 // Layered squares put shared edges on box boundaries and behind the near limit.
 use super::*;
 
 fn brute(faces: &[Face], p: V, d: V) -> f64 {
     let mut best = f64::INFINITY;
-    for &face in faces {
+    for face in faces {
+        let face = face.map(|p| p.map(|x| x as f64));
         if let Some(t) = raster::intersect(face, p, d) {
             let delta = sub(add(p, mul(d, t)), p);
             let distance = dot(delta, delta).sqrt();
@@ -20,16 +21,15 @@ fn brute(faces: &[Face], p: V, d: V) -> f64 {
 fn nearest_matches_all_faces() {
     let mut faces = Vec::new();
     for z in -8..=8 {
-        let z = z as f64;
+        let z = z as f32;
         let a = [-1., -1., z];
         let b = [1., -1., z];
         let c = [1., 1., z];
         let d = [-1., 1., z];
         faces.extend([[a, b, c], [a, c, d]]);
     }
-    let tree = Tree::from_faces(faces);
+    let tree = Tree::from_faces(&faces);
     assert!(tree.nodes.len() > 1);
-    let mut stack = Stack::default();
     for p in [
         [0., 0., -0.001],
         [0., 0., -0.0005],
@@ -44,12 +44,8 @@ fn nearest_matches_all_faces() {
                         continue;
                     }
                     let d = unit([x as f64, y as f64, z]);
-                    let dir = Direction::new(d);
-                    let expected = brute(&tree.faces, p, d).to_bits();
-                    let ray = Ray { p, dir: &dir };
-                    let scalar = tree.walk(&ray, &mut stack, Ray::scalar);
-                    assert_eq!(scalar.to_bits(), expected, "scalar {p:?} {d:?}");
-                    assert_eq!(tree.hit(p, d).to_bits(), expected, "dispatch {p:?} {d:?}");
+                    let expected = brute(&faces, p, d).to_bits();
+                    assert_eq!(tree.hit(p, d).to_bits(), expected, "{p:?} {d:?}");
                 }
             }
         }
@@ -68,7 +64,7 @@ fn random_float32_scenes_match_unpruned_distances() {
     for count in [1, 4, 5, 17, 63, 256] {
         let mut faces = Vec::new();
         for i in 0..count {
-            let [a, b, c] = [point(), point(), point()];
+            let [a, b, c] = [point(), point(), point()].map(|p: V| p.map(|x| x as f32));
             faces.push(match i % 8 {
                 0 => [a; 3],
                 1 => [a, b, a],
@@ -76,7 +72,7 @@ fn random_float32_scenes_match_unpruned_distances() {
                 _ => [a, b, c],
             });
         }
-        let tree = Tree::from_faces(faces);
+        let tree = Tree::from_faces(&faces);
         let mut stack = Stack::default();
         for i in 0..1024 {
             let p = point();
@@ -85,11 +81,11 @@ fn random_float32_scenes_match_unpruned_distances() {
                 d[i % 3] = -0.;
             }
             let d = unit(d);
-            let expected = brute(&tree.faces, p, d).to_bits();
+            let expected = brute(&faces, p, d).to_bits();
             let dir = Direction::new(d);
-            let actual = tree.trace(p, &dir, &mut stack);
+            let actual = tree.trace(&Origin::new(p), &dir, &mut stack);
             assert_eq!(actual.to_bits(), expected, "{count} faces {p:?} {d:?}");
-            assert!(stack.0.is_empty());
+            assert!(stack.boxes.is_empty());
         }
     }
 }

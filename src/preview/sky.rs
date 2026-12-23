@@ -27,34 +27,49 @@ fn directions(cells: usize, pixels: usize) -> Vec<Vec<tree::Direction>> {
         })
         .collect()
 }
-fn probe(
-    tree: &tree::Tree,
-    (p, n): (V, V),
-    dirs: &[tree::Direction],
-    stack: &mut tree::Stack,
-) -> f32 {
-    let origin = add(p, mul(n, 0.001));
-    let mut light = 0.;
-    let mut weight = 0.;
-    for dir in dirs {
-        let d = dir.d;
-        let cosine = dot(n, d);
-        if cosine <= 0. {
-            continue;
-        }
-        let distance = tree.trace(origin, dir, stack);
-        let radiance = if distance.is_finite() {
-            let bounce = 0.16 + 0.65 * d[1].max(0.);
-            bounce * (0.18 + 0.82 * (1. - math::exp(-distance / 0.8)))
-        } else if d[1] >= 0. {
-            2.5 + d[1]
-        } else {
-            0.45
-        };
-        light += cosine * radiance;
-        weight += cosine;
+fn radiance(distance: f64, up: f64) -> f64 {
+    if distance.is_finite() {
+        let bounce = 0.16 + 0.65 * up.max(0.);
+        bounce * (0.18 + 0.82 * (1. - math::exp(-distance / 0.8)))
+    } else if up >= 0. {
+        2.5 + up
+    } else {
+        0.45
     }
-    (light / weight) as f32
+}
+
+// Neighbouring probes see nearly the same faces along one direction, so trace a group per
+// direction. Each probe still adds its directions in the same order.
+const GROUP: usize = 128;
+
+fn gather(
+    tree: &tree::Tree,
+    probes: &[(V, V)],
+    phases: &[Vec<tree::Direction>],
+    stack: &mut tree::Stack,
+    out: &mut [f32],
+) {
+    let origins: Vec<_> = probes
+        .iter()
+        .map(|&(p, n)| tree::Origin::new(add(p, mul(n, 0.001))))
+        .collect();
+    let mut sums = vec![(0., 0.); probes.len()];
+    for (phase, dirs) in phases.iter().enumerate() {
+        for dir in dirs {
+            for i in (phase..probes.len()).step_by(phases.len()) {
+                let cosine = dot(probes[i].1, dir.d);
+                if cosine <= 0. {
+                    continue;
+                }
+                let distance = tree.trace(&origins[i], dir, stack);
+                sums[i].0 += cosine * radiance(distance, dir.d[1]);
+                sums[i].1 += cosine;
+            }
+        }
+    }
+    for (out, (light, weight)) in out.iter_mut().zip(sums) {
+        *out = (light / weight) as f32;
+    }
 }
 
 // Mix whole words: the cell keys are small integers and need no protection against collisions.
@@ -107,13 +122,21 @@ fn cells(c: &Camera, pixels: &[Pixel]) -> (Vec<(V, V)>, Vec<u32>, Vec<f32>) {
     }
     (probes, cells, depth)
 }
-pub fn sample(tree: &tree::Tree, c: &Camera, pixels: &[Pixel], threads: usize) -> Vec<f32> {
+pub fn sample(tree: tree::Tree, c: &Camera, pixels: &[Pixel], threads: usize) -> Vec<f32> {
     let (probes, cells, depth) = cells(c, pixels);
     let dirs = directions(probes.len(), pixels.len());
     let mut samples = vec![0.; probes.len()];
-    with_scratch(&mut samples, threads, |stack, i, slot| {
-        *slot = probe(tree, probes[i], &dirs[i % dirs.len()], stack)
+    // Groups start at a multiple of the number of phases.
+    let mut groups: Vec<_> = samples
+        .chunks_mut(GROUP)
+        .zip(probes.chunks(GROUP))
+        .collect();
+    with_scratch(&mut groups, threads, |stack, _, (out, probes)| {
+        gather(&tree, probes, &dirs, stack, out)
     });
+    drop(groups);
+    // Free the scene before the filter needs its buffers.
+    drop((tree, probes));
     let mut values: Vec<_> = cells
         .iter()
         .map(|&j| samples.get(j as usize).copied().unwrap_or(0.))
