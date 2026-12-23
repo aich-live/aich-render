@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Render rooms in 28 % less time than 0.2.0, in total over 32 residential scenes (WebAssembly, one
-  thread). Exterior times are unchanged. Images keep their bytes.
+  thread). Exterior times stay within 1 %. All 64 compared images keep their bytes.
 
 ## 0.2.0
 

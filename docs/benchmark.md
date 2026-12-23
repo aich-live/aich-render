@@ -51,3 +51,16 @@ Each view takes the median of three calls per version in alternating order, on o
 
 The host is a shared Linux x86_64 virtual machine and is slower than the one above. Compare the
 ratios, not the times, with the other tables. The scenes are not distributed.
+
+## Version 0.2.1 against 0.2.0
+
+The same kind of scenes, views and image size, on one thread in WebAssembly. Each view takes the
+median of five calls per version in alternating order.
+
+| View | 0.2.0 s | 0.2.1 s | Speedup of the total | Least favourable scene |
+| --- | ---: | ---: | ---: | ---: |
+| Interior | 55.6 | 40.0 | 1.39× | 1.15× |
+| Exterior | 10.2 | 10.2 | 0.99× | 0.95× |
+
+All 64 images are identical in both versions. The host is a shared Linux x86_64 virtual machine, and
+the scenes are not distributed. Peak memory rose by at most 4.8 %.
