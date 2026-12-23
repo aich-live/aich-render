@@ -2,6 +2,12 @@
 
 Render a still image and pick visible entities from the same camera samples.
 
+[![Single-storey house rendered by the WebAssembly rasterizer](https://raw.githubusercontent.com/aich-live/aich-render/main/docs/demo.webp)](https://render.aich.live)
+
+**[Live demo](https://render.aich.live)** · [Guide](https://render.aich.live/guide) · [Examples](https://render.aich.live/examples) · [API](https://render.aich.live/api) · [Validation](https://render.aich.live/validation)
+
+**Speed:** 7.4 to 19.6 times as fast as the same algorithm in TypeScript (median by view), with identical bytes. [Conditions and more figures](#performance)
+
 ## What it does
 
 A WebAssembly rasterizer draws indexed triangles with textures, cutouts and glazing.
