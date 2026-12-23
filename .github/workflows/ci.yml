@@ -91,11 +91,11 @@ jobs:
         with:
           node-version: 24
       - run: npm install -g npm@11.19.1
-      - name: Stage verified archive with OIDC
+      - name: Publish verified archive with OIDC
         run: |
           sha256sum --check SHA256SUMS
           for attempt in 1 2 3 4; do
-            npm stage publish ./*.tgz --access public && exit 0
+            npm publish ./*.tgz --access public && exit 0
             if ((attempt < 4)); then
               sleep $((attempt * 30))
             fi
