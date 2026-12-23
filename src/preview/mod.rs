@@ -1,6 +1,8 @@
 // Render packed triangle records with a JSON view.
 // Keep all scene arithmetic in doubles until an explicit raster storage boundary.
 mod finish;
+// The constants keep every digit of the fdlibm sources.
+#[allow(clippy::approx_constant, clippy::excessive_precision)]
 mod math;
 mod mesh;
 mod raster;

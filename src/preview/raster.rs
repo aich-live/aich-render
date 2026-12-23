@@ -206,7 +206,7 @@ impl Pass<'_> {
                 let Some(rgba) = self.sample(part, ids, w, d, z, filter.as_ref()) else {
                     continue;
                 };
-                self.store(part, ids, face, d, i, z, w, rgba);
+                self.store(part, ids, face, d, (i, z, w), rgba);
             }
         }
     }
@@ -261,9 +261,7 @@ impl Pass<'_> {
         ids: [usize; 3],
         face: Face,
         d: V,
-        i: usize,
-        z: f64,
-        w: V,
+        (i, z, w): (usize, f64, V),
         mut rgba: [f64; 4],
     ) {
         let c = self.c;
