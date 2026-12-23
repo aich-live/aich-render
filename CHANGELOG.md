@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Render rooms in 28 % less time than 0.2.0, in total over 32 residential scenes (WebAssembly, one
+  thread). Exterior times are unchanged. Images keep their bytes.
+
 ## 0.2.0
 
 - Filter finishes along the longer axis of the pixel footprint, with at most eight samples. Planks,
