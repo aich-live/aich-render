@@ -41,12 +41,9 @@ fn both_projections_preserve_the_front_surface() {
         assert_eq!(p.normal, [128, 128, 255]);
         assert_eq!(p.rgb, [255, 0, 0]);
         if c.room {
-            let single = sky::sample(&tree::Tree::new(&parts), &c, &pixels, 1);
+            let single = sky::sample(tree::Tree::new(&parts), &c, &pixels, 1);
             assert!(single[4] > 0.);
-            assert_eq!(
-                single,
-                sky::sample(&tree::Tree::new(&parts), &c, &pixels, 3)
-            );
+            assert_eq!(single, sky::sample(tree::Tree::new(&parts), &c, &pixels, 3));
         }
     }
 }

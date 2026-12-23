@@ -10,7 +10,9 @@ impl Map {
         static LINEAR: OnceLock<[f32; 256]> = OnceLock::new();
         let table = LINEAR.get_or_init(|| from_fn(|i| mesh::linear(i as u8) as f32));
         let base: Vec<_> = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| table[p[0] as usize])
             .collect();
         let mut levels = vec![base];

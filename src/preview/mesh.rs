@@ -222,6 +222,11 @@ impl Part {
         }
         a
     }
+    // The camera alpha of every point, if texels and vertex colours cannot change it.
+    pub fn flat_alpha(&self) -> Option<f64> {
+        let texture = !self.rgba.is_empty() && !self.uv.is_empty();
+        (self.has_finish() || (!texture && self.color.is_empty())).then_some(self.factor[3])
+    }
     // Filtered finishes take alpha solely from the material.
     pub fn camera_alpha(&self, ids: [usize; 3], weights: V) -> f64 {
         if self.has_finish() {
