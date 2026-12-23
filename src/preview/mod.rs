@@ -8,6 +8,7 @@ mod mesh;
 mod raster;
 mod shade;
 mod sky;
+mod smooth;
 mod tree;
 use crate::{
     vector::{cross, dot, sub, V},
@@ -126,18 +127,18 @@ impl Camera {
     }
 }
 fn parallel<T: Send>(output: &mut [T], threads: usize, work: impl Fn(usize) -> T + Sync) {
-    with_scratch(output, threads, |_: &mut (), i| work(i));
+    with_scratch(output, threads, |_: &mut (), i, slot| *slot = work(i));
 }
 
 fn with_scratch<T: Send, S: Default>(
     output: &mut [T],
     threads: usize,
-    work: impl Fn(&mut S, usize) -> T + Sync,
+    work: impl Fn(&mut S, usize, &mut T) + Sync,
 ) {
     let fill = |rows: &mut [T], start: usize| {
         let mut scratch = S::default();
         for (i, slot) in rows.iter_mut().enumerate() {
-            *slot = work(&mut scratch, start + i);
+            work(&mut scratch, start + i, slot);
         }
     };
     if threads == 1 {
