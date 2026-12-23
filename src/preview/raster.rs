@@ -2,8 +2,11 @@
 // Perspective intersections use a clipped bounding polygon and the original face.
 use super::*;
 use finish::Filter;
+use projection::Scan;
+use room::{flattened, nearer, weights};
 mod deferred;
 mod projection;
+mod room;
 mod schedule;
 pub use projection::{intersect, Projection};
 pub use schedule::passes;
@@ -71,7 +74,7 @@ fn render_rows(
         }
     }
     if c.room && !shadow {
-        deferred::resolve_room(parts, &mut pass);
+        room::resolve(parts, &mut pass);
     }
     // Stable far-to-near order leaves the last equal-depth pane in front.
     pass.layers.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -138,28 +141,6 @@ fn ortho([a, b, c]: Face, x: f64, y: f64) -> Option<(f64, V)> {
         weights,
     ))
 }
-fn perspective(face: Face, d: V, near: f64, limit: f64) -> Option<(f64, V)> {
-    // three's Ray.at with a zero origin and a unit z direction: the point's z equals t.
-    let z = intersect(face, [0.; 3], d)?;
-    if z < near || z >= limit {
-        return None;
-    }
-    Some((z, weights(face, d, z)?))
-}
-fn weights(face: Face, d: V, z: f64) -> Option<V> {
-    let [a, b, c] = face;
-    let p = sub(mul(d, z), a);
-    let u = sub(c, a);
-    let v = sub(b, a);
-    let (aa, ab, bb) = (dot(u, u), dot(u, v), dot(v, v));
-    let det = aa * bb - ab * ab;
-    if det == 0. {
-        return None;
-    }
-    let x = (bb * dot(u, p) - ab * dot(v, p)) * (1. / det);
-    let y = (aa * dot(v, p) - ab * dot(u, p)) * (1. / det);
-    Some([1. - x - y, y, x])
-}
 impl Pass<'_> {
     fn draw(&mut self, part: &Part, ids: [usize; 3], face: Face, key: (u32, u32)) {
         let c = self.c;
@@ -169,25 +150,32 @@ impl Pass<'_> {
         if x0 >= x1 || y0 >= y1 {
             return;
         }
+        if c.room && flattened(face) {
+            return;
+        }
+        if let Some(alpha) = part.flat_alpha().filter(|_| c.room && !self.shadow) {
+            if alpha < part.cutoff {
+                return;
+            }
+            if part.blend == 0 || alpha >= 1. {
+                return self.solid(part, key, face, [x0, y0, x1, y1]);
+            }
+        }
         let filter = if self.shadow || (c.room && part.blend == 0) {
             None
         } else {
             part.gradient(ids, face, c.step()).map(|g| g.filter(c.room))
         };
-        let focal = c.h as f64 / c.span;
-        let trim = c.room && projection::can_trim(&face, x1 - x0);
+        let scan = Scan::new(c, &face, x0..x1);
         for y in y0..y1 {
             let v = c.h as f64 / 2. - y as f64 - 0.5;
-            let mut span = x0..x1;
-            if trim {
-                span = projection::span(&face, span, c.w as f64 / 2., focal, v / focal);
-            }
-            for x in span {
+            for x in scan.row(v) {
                 let i = (y - self.rows.start) * c.w + x;
                 let u = x as f64 + 0.5 - c.w as f64 / 2.;
-                let d = [u / focal, v / focal, 1.];
+                let d = [u / scan.focal, v / scan.focal, 1.];
                 let hit = if c.room {
-                    perspective(face, d, c.near, self.depth[i])
+                    nearer(face, d, c.near, self.depth[i])
+                        .and_then(|z| Some((z, weights(face, d, z)?)))
                 } else {
                     ortho(face, u * c.step(), v * c.step())
                 };
@@ -209,29 +197,6 @@ impl Pass<'_> {
                 self.store(part, ids, face, d, (i, z, w), rgba);
             }
         }
-    }
-    // Only translucent layers still require immediate colour sampling.
-    fn defer(
-        &mut self,
-        part: &Part,
-        ids: [usize; 3],
-        key: (u32, u32),
-        i: usize,
-        z: f64,
-        w: V,
-    ) -> bool {
-        let alpha = part.camera_alpha(ids, w);
-        if alpha < part.cutoff {
-            return true;
-        }
-        if part.blend != 0 && alpha < 1. {
-            return false;
-        }
-        self.depth[i] = z;
-        let pixel = &mut self.pixels[i];
-        pixel.id = part.id;
-        (pixel.front, pixel.code) = key;
-        true
     }
     fn sample(
         &self,

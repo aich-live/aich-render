@@ -3,10 +3,10 @@
 use super::*;
 
 #[derive(Clone, Copy, Default)]
-struct Hit {
-    part: u32,
-    face: u32,
-    weights: V,
+pub(super) struct Hit {
+    pub part: u32,
+    pub face: u32,
+    pub weights: V,
 }
 
 struct Band<'a> {
@@ -95,42 +95,7 @@ fn resolve_band(parts: &[Part], band: &Band<'_>, pixels: &mut [Pixel], shadow: b
     }
 }
 
-// Until compositing, front and code hold the winning part and face indices.
-// Reconstruct weights at the stored depth and reuse geometry across adjacent hits.
-pub(super) fn resolve_room(parts: &[Part], pass: &mut Pass<'_>) {
-    let c = pass.c;
-    let focal = c.h as f64 / c.span;
-    let mut previous = None;
-    let mut face = [[0.; 3]; 3];
-    let mut gradient = None;
-    for (i, pixel) in pass.pixels.iter_mut().enumerate() {
-        if pixel.id == 0 {
-            continue;
-        }
-        let key = (pixel.front, pixel.code);
-        let part = &parts[key.0 as usize];
-        if previous != Some(key) {
-            let ids = part.faces[key.1 as usize];
-            face = ids.map(|j| project(sub(part.points[j], c.eye), c.basis));
-            gradient = part.gradient(ids, face, c.step());
-            previous = Some(key);
-        }
-        let u = (i % c.w) as f64 + 0.5 - c.w as f64 / 2.;
-        let v = c.h as f64 / 2. - (pass.rows.start + i / c.w) as f64 - 0.5;
-        let d = [u / focal, v / focal, 1.];
-        let z = pass.depth[i];
-        let hit = Hit {
-            part: key.0,
-            face: key.1,
-            weights: weights(face, d, z).unwrap(),
-        };
-        pixel.code = math::round(16777215. * (z - c.near) / (c.far - c.near)) as u32;
-        let footprint = gradient.as_ref().map(|g| g.footprint(d, z));
-        surface(c, part, hit, pixel, footprint);
-    }
-}
-
-fn surface(
+pub(super) fn surface(
     c: &Camera,
     part: &Part,
     hit: Hit,
