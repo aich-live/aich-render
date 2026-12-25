@@ -38,6 +38,9 @@ jobs:
         with:
           name: package
       - run: npm run packed
+  performance:
+    uses: aich-live/.github/.github/workflows/perf.yml@main
+
   release-options:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
